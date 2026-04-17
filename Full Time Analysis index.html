@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>PL Analyst | Live & Offline Match Center</title>
+    <style>
+        :root {
+            --pl-purple: #3d195b;
+            --pl-green: #00ff85;
+            --pl-magenta: #ff005a;
+            --white: #ffffff;
+            --bg: #f2f2f2;
+        }
+
+        body { font-family: 'Segoe UI', Tahoma, sans-serif; background: var(--bg); margin: 0; display: flex; height: 100vh; overflow: hidden; }
+
+        /* Sidebar Navigation */
+        .sidebar { width: 350px; background: var(--pl-purple); color: white; border-right: 4px solid var(--pl-green); display: flex; flex-direction: column; }
+        .sidebar-header { padding: 25px; background: rgba(0,0,0,0.3); font-weight: 800; text-align: center; letter-spacing: 1px; }
+        #match-list { overflow-y: auto; flex-grow: 1; }
+        
+        .match-item { 
+            padding: 20px; border-bottom: 1px solid rgba(255,255,255,0.1); cursor: pointer; transition: 0.3s;
+        }
+        .match-item:hover { background: rgba(255,255,255,0.1); }
+        .match-item.active { background: rgba(255,255,255,0.2); border-left: 5px solid var(--pl-green); }
+
+        .status-badge { font-size: 0.7rem; padding: 2px 8px; border-radius: 4px; text-transform: uppercase; font-weight: bold; }
+        .status-live { background: var(--pl-magenta); color: white; }
+        .status-upcoming { background: var(--pl-green); color: var(--pl-purple); }
+
+        /* Main Dashboard Area */
+        .main-content { flex-grow: 1; padding: 40px; overflow-y: auto; display: flex; flex-direction: column; }
+        
+        .scoreboard {
+            background: var(--white); display: flex; justify-content: space-around; align-items: center;
+            padding: 40px; border-radius: 20px; box-shadow: 0 10px 30px rgba(0,0,0,0.05); margin-bottom: 30px;
+        }
+        .score { font-size: 4rem; font-weight: 900; color: var(--pl-purple); }
+        
+        .card { background: white; padding: 30px; border-radius: 20px; box-shadow: 0 5px 15px rgba(0,0,0,0.05); }
+        
+        /* Debug / Connection Banner */
+        #connection-banner { 
+            background: #222; color: #aaa; font-family: monospace; font-size: 11px; padding: 10px; border-radius: 8px; margin-top: auto; 
+        }
+    </style>
+</head>
+<body>
+
+    <nav class="sidebar">
+        <div class="sidebar-header">PL ANALYST CENTER</div>
+        <div id="match-list">
+            <p style="padding: 20px; opacity: 0.7;">Syncing with Premier League servers...</p>
+        </div>
+        <div id="connection-banner">System Status: Booting...</div>
+    </nav>
+
+    <main class="main-content">
+        <div id="welcome-screen" style="text-align:center; margin-top: 100px;">
+            <h1 style="color: var(--pl-purple)">Welcome to the Match Center</h1>
+            <p>Select a match from the sidebar to view live stats and tactical analysis.</p>
+        </div>
+
+        <div id="dashboard" style="display:none;">
+            <div class="scoreboard">
+                <h2 id="home-name">Team A</h2>
+                <div class="score" id="score-text">0 - 0</div>
+                <h2 id="away-name">Team B</h2>
+            </div>
+
+            <div class="card">
+                <h3>Tactical Insights</h3>
+                <p id="analysis-text">Loading insights for this fixture...</p>
+                <hr style="opacity: 0.1; margin: 20px 0;">
+                <div style="display:flex; justify-content: space-between; font-weight: bold;">
+                    <span>Match Status:</span>
+                    <span id="match-status-val" style="color: var(--pl-magenta)">-</span>
+                </div>
+            </div>
+        </div>
+    </main>
+
+<script>
+    const API_TOKEN = '0701b64f0658489ba3e6e98d5091b15c';
+    const PROXY = 'https://api.allorigins.win/raw?url='; 
+    const API_URL = 'https://api.football-data.org/v4/competitions/PL/matches';
+
+    // OFFLINE DATA: This loads if the API fails
+    const offlineMatches = [
+        { homeTeam: { name: "Man City", shortName: "MCI" }, awayTeam: { name: "Arsenal", shortName: "ARS" }, status: "TIMED", utcDate: "2026-04-19T16:30:00Z", score: { fullTime: { home: null, away: null } } },
+        { homeTeam: { name: "Liverpool", shortName: "LIV" }, awayTeam: { name: "Fulham", shortName: "FUL" }, status: "TIMED", utcDate: "2026-04-18T15:00:00Z", score: { fullTime: { home: null, away: null } } },
+        { homeTeam: { name: "West Ham", shortName: "WHU" }, awayTeam: { name: "Newcastle", shortName: "NEW" }, status: "TIMED", utcDate: "2026-04-18T12:30:00Z", score: { fullTime: { home: null, away: null } } }
+    ];
+
+    function updateStatus(msg) {
+        document.getElementById('connection-banner').innerText = "Status: " + msg;
+    }
+
+    async function init() {
+        try {
+            updateStatus("Attempting Live Sync...");
+            const response = await fetch(PROXY + encodeURIComponent(API_URL), {
+                headers: { 'X-Auth-Token': API_TOKEN }
+            });
+
+            if (!response.ok) throw new Error("Connection Blocked");
+
+            const data = await response.json();
+            updateStatus("Live Data Connected");
+            render(data.matches.filter(m => m.status !== 'FINISHED').slice(0, 10));
+
+        } catch (e) {
+            updateStatus("Offline Mode Active (Browser Security Block)");
+            render(offlineMatches);
+        }
+    }
+
+    function render(matches) {
+        const list = document.getElementById('match-list');
+        list.innerHTML = "";
+
+        matches.forEach(m => {
+            const item = document.createElement('div');
+            item.className = 'match-item';
+            const isLive = m.status === 'IN_PLAY' || m.status === 'LIVE';
+            
+            item.innerHTML = `
+                <span class="status-badge ${isLive ? 'status-live' : 'status-upcoming'}">${m.status}</span>
+                <div style="font-weight:bold; margin-top:5px;">${m.homeTeam.shortName} vs ${m.awayTeam.shortName}</div>
+                <div style="font-size:0.8rem; opacity:0.6;">${new Date(m.utcDate).toLocaleDateString()}</div>
+            `;
+            
+            item.onclick = () => {
+                document.getElementById('welcome-screen').style.display = 'none';
+                document.getElementById('dashboard').style.display = 'block';
+                document.getElementById('home-name').innerText = m.homeTeam.name;
+                document.getElementById('away-name').innerText = m.awayTeam.name;
+                document.getElementById('match-status-val').innerText = m.status;
+                
+                const homeS = m.score.fullTime.home ?? 0;
+                const awayS = m.score.fullTime.away ?? 0;
+                document.getElementById('score-text').innerText = m.status === 'TIMED' ? 'VS' : `${homeS} - ${awayS}`;
+                
+                document.getElementById('analysis-text').innerText = m.status === 'TIMED' 
+                    ? `Tactical Preview: ${m.homeTeam.name} are expected to play a high line. Watch for the battle in the midfield.`
+                    : `Live Analysis: Possession is currently being dominated by ${m.homeTeam.shortName}.`;
+            };
+            list.appendChild(item);
+        });
+    }
+
+    init();
+</script>
+</body>
+</html>
